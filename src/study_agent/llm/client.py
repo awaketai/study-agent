@@ -98,13 +98,16 @@ class OpenAICompatibleClient:
         messages: Sequence[ChatMessage],
         *,
         timeout: float | None = None,
+        response_format: dict[str, str] | None = None,
     ) -> LLMResult:
         payload = [{"role": m.role.value, "content": m.content} for m in messages]
+        kwargs = self._request_kwargs(response_format)
         try:  # pragma: no cover - network path not exercised in CI
             resp = self._client.chat.completions.create(  # type: ignore[attr-defined]
                 model=self._settings.llm_model,
                 messages=payload,
                 timeout=timeout or self._settings.llm_timeout_s,
+                **kwargs,
             )
         except Exception as exc:  # noqa: BLE001  # pragma: no cover
             raise LLMClientError(str(exc)) from exc
@@ -124,12 +127,14 @@ class OpenAICompatibleClient:
     ) -> Iterator[str]:
         """Stream content chunks (Art. IV: lower first-token latency)."""
         payload = [{"role": m.role.value, "content": m.content} for m in messages]
+        kwargs = self._request_kwargs(None)
         try:  # pragma: no cover - network path not exercised in CI
             stream = self._client.chat.completions.create(  # type: ignore[attr-defined]
                 model=self._settings.llm_model,
                 messages=payload,
                 stream=True,
                 timeout=timeout or self._settings.llm_timeout_s,
+                **kwargs,
             )
         except Exception as exc:  # noqa: BLE001  # pragma: no cover
             raise LLMClientError(str(exc)) from exc
@@ -137,6 +142,15 @@ class OpenAICompatibleClient:
             delta = event.choices[0].delta.content if event.choices else None
             if delta:
                 yield delta
+
+    def _request_kwargs(self, response_format: dict[str, str] | None) -> dict[str, object]:
+        """Extra request params shared by chat and stream_chat."""
+        kwargs: dict[str, object] = {}
+        if self._settings.llm_disable_thinking:
+            kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
+        if response_format is not None:
+            kwargs["response_format"] = response_format
+        return kwargs
 
     def distill_card(
         self,
@@ -154,11 +168,29 @@ class OpenAICompatibleClient:
             ChatMessage(role=ChatRole.SYSTEM, content=system),
             ChatMessage(role=ChatRole.USER, content=user_msg),
         ]
-        try:  # pragma: no cover - network path not exercised in CI
-            result = self.chat(messages)
-        except LLMClientError:
-            raise
-        return _parse_draft(result.content)
+        # One retry with error feedback: a bad first draft should not lose the
+        # whole session (archival clears short-term memory on final failure).
+        last_error: DistillError | None = None
+        for _attempt in range(2):  # pragma: no cover - network path not exercised in CI
+            try:
+                result = self.chat(
+                    messages, response_format={"type": "json_object"}
+                )
+            except LLMClientError:
+                raise
+            try:
+                return _parse_draft(result.content)
+            except DistillError as exc:
+                last_error = exc
+                messages = [
+                    *messages,
+                    ChatMessage(
+                        role=ChatRole.USER,
+                        content=f"上一次输出不是合法 JSON（{exc}）。请严格输出合法 JSON。",
+                    ),
+                ]
+        assert last_error is not None
+        raise last_error
 
 
 _DEFAULT_DISTILL_PROMPT = (
@@ -166,6 +198,42 @@ _DEFAULT_DISTILL_PROMPT = (
     "严格输出 JSON，字段：title(str), tags(list[str]), document(str), "
     "mastery_level(三选一: 已掌握/有待加强/存在误区)。不要输出 JSON 以外的内容。"
 )
+
+
+# JSON only allows \" \\ \/ \b \f \n \r \t \uXXXX. Models summarizing C-source
+# topics write \0 / \xNN verbatim into strings. Repair must be pair-aware: a
+# naive regex also corrupts already-valid "\\<char>" pairs into odd runs.
+_ESCAPE_CHARS = '"\\/bfnrtu'
+_HEX = "0123456789abcdefABCDEF"
+
+
+def _repair_escapes(text: str) -> str:
+    """Escape stray backslashes while leaving valid escape pairs intact."""
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch != "\\":
+            out.append(ch)
+            i += 1
+            continue
+        nxt = text[i + 1] if i + 1 < n else ""
+        if nxt == "u" and all(c in _HEX for c in text[i + 2 : i + 6]):
+            out.append(text[i : i + 6])  # valid \uXXXX
+            i += 6
+        elif nxt in _ESCAPE_CHARS:
+            out.append(ch)
+            out.append(nxt)
+            i += 2
+        elif nxt:
+            out.append("\\\\")  # stray backslash: escape it
+            out.append(nxt)
+            i += 2
+        else:  # trailing lone backslash
+            out.append("\\\\")
+            i += 1
+    return "".join(out)
 
 
 def _parse_draft(raw: str) -> KnowledgeCardDraft:
@@ -177,6 +245,7 @@ def _parse_draft(raw: str) -> KnowledgeCardDraft:
         if text.lower().startswith("json"):
             text = text[4:]
         text = text.strip()
+    text = _repair_escapes(text)
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:

@@ -143,6 +143,14 @@ class FaissLongTermMemory:
         cards, next_id = self._load_meta(user_id)
         card_id = next_id
         index = self._load_index(user_id)
+        if len(vec) != index.d:
+            # Config drift (e.g. embedding model swapped) — fail with the
+            # numbers instead of FAISS's bare assert (empty message).
+            raise MemoryStoreError(
+                f"embedding dimension {len(vec)} does not match index "
+                f"dimension {index.d} for {user_id}; fix "
+                f"STUDY_AGENT_EMBEDDING_DIM or rebuild {self._index_path(user_id)}"
+            )
         try:
             index.add(np.array([vec], dtype="float32"))
         except Exception as exc:  # noqa: BLE001

@@ -29,6 +29,9 @@ class Settings(BaseSettings):
         short_term_window: N — recent turns kept in short-term memory (R3).
         retrieval_top_k: Cards returned per RAG retrieval.
         llm_timeout_s: Per-call timeout for graceful degradation (Art. III).
+        llm_disable_thinking: Send ``thinking={"type": "disabled"}`` for hybrid
+            reasoning models (e.g. DeepSeek) whose hidden chain-of-thought can
+            exceed the per-call timeout by an order of magnitude.
     """
 
     model_config = SettingsConfigDict(
@@ -49,6 +52,7 @@ class Settings(BaseSettings):
     short_term_window: int = Field(default=20, ge=1)
     retrieval_top_k: int = Field(default=5, ge=1)
     llm_timeout_s: float = Field(default=30.0, gt=0)
+    llm_disable_thinking: bool = Field(default=False)
 
     @property
     def effective_embedding_base_url(self) -> str:

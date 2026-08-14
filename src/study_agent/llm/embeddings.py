@@ -111,9 +111,17 @@ class OpenAICompatibleEmbeddings:
             resp = self._client.embeddings.create(  # type: ignore[attr-defined]
                 model=self._settings.embedding_model, input=texts
             )
-            return [list(map(float, d.embedding)) for d in resp.data]
+            vectors = [list(map(float, d.embedding)) for d in resp.data]
         except Exception as exc:  # noqa: BLE001
             raise EmbeddingClientError(str(exc)) from exc
+        for vec in vectors:
+            if len(vec) != self._settings.embedding_dim:
+                raise EmbeddingClientError(
+                    f"embedding model {self._settings.embedding_model} returned "
+                    f"{len(vec)}-dim vectors but STUDY_AGENT_EMBEDDING_DIM="
+                    f"{self._settings.embedding_dim}; set it to {len(vec)}"
+                )
+        return vectors
 
 
 __all__ = ["EmbeddingClient", "OpenAICompatibleEmbeddings"]

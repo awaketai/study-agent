@@ -90,3 +90,26 @@ def test_persistence_across_instances(tmp_path) -> None:  # type: ignore[no-unty
     mem1.add(_card("Go channel 持久化"))
     mem2 = FaissLongTermMemory(HashingEmbeddings(64), data_dir=tmp_path)
     assert len(mem2.retrieve("channel", "u1")) == 1
+
+
+class _LyingEmbeddings:
+    """Declares one dimension but returns another (config drift double)."""
+
+    def __init__(self, real: int, declared: int) -> None:
+        self._inner = HashingEmbeddings(real)
+        self.dimension = declared
+
+    def embed(self, texts):  # type: ignore[no-untyped-def]
+        return self._inner.embed(texts)
+
+
+def test_add_reports_dimension_mismatch_with_clear_message(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    import pytest
+
+    from study_agent.errors import MemoryStoreError
+
+    mem = FaissLongTermMemory(_LyingEmbeddings(real=32, declared=64), data_dir=tmp_path)
+    with pytest.raises(MemoryStoreError) as excinfo:
+        mem.add(_card("Go channel 维度不匹配"))
+    msg = str(excinfo.value)
+    assert "32" in msg and "64" in msg  # actual vs index dims
