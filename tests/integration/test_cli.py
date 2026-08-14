@@ -51,6 +51,36 @@ def test_repl_runs_a_turn_and_stops_on_end(monkeypatch) -> None:  # type: ignore
     assert "ENDED" in text or "ARCHIVE_FAILED" in text
 
 
+def test_repl_renders_markdown_not_raw_symbols(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    md = (
+        "## sds 扩容流程\n\n"
+        "预分配规则如下：\n\n"
+        "```c\nsds sdsMakeRoomFor(sds s, size_t addlen);\n```\n"
+    )
+    agent = StudyAgent(
+        llm=RecordReplayLLMClient(chat=lambda m: md),
+        embeddings=HashingEmbeddings(),
+        long_term=None,
+        assembler=_assembler(),
+    )
+    fake_stdin = io.StringIO("讲讲 sds\n结束\n")
+    out = io.StringIO()
+    monkeypatch.setattr("sys.stdin", fake_stdin)
+    _run(agent, "u1", out)
+    text = out.getvalue()
+    assert "##" not in text  # heading marker must not leak raw
+    assert "```" not in text  # code fence must not leak raw
+    assert "sds 扩容流程" in text
+    assert "sdsMakeRoomFor" in text  # code content preserved
+    assert "ARCHIVE_FAILED" in text  # meta line stays plain, one per line
+
+
+def _assembler():  # type: ignore[no-untyped-def]
+    from study_agent.assembler import PromptAssembler
+
+    return PromptAssembler()
+
+
 def _run(agent: StudyAgent, user_id: str, out: io.StringIO) -> None:
     from study_agent.cli import run_repl
 

@@ -12,6 +12,9 @@ import sys
 import threading
 from typing import Literal, TextIO
 
+from rich.console import Console
+from rich.markdown import Markdown
+
 from study_agent.assembler import PromptAssembler
 from study_agent.config import get_settings
 from study_agent.llm.client import OpenAICompatibleClient
@@ -114,6 +117,21 @@ def _format(response: AgentResponse) -> str:
     return "\n".join(parts)
 
 
+def _print_response(console: Console, out: TextIO, response: AgentResponse) -> None:
+    """Render the reply as Markdown; meta lines stay plain text.
+
+    ``Console`` drops colors/styles automatically when ``out`` is not a TTY
+    (pipes, test streams), so piped output stays clean.
+    """
+    console.print(Markdown(response.content))
+    if response.warnings:
+        out.write("（提示: " + "; ".join(response.warnings) + "）\n")
+    if response.session_state:
+        out.write(f"[{response.session_state.value}]\n")
+    out.write("\n")
+    out.flush()
+
+
 def run_repl(
     agent: StudyAgent,
     user_id: str,
@@ -123,6 +141,7 @@ def run_repl(
 ) -> None:
     """Run the interactive read-eval-print loop."""
     out = stream or sys.stdout
+    console = Console(file=out)
     state = ConversationState.fresh(user_id, window=get_settings().short_term_window)
     out.write("编程学习伴读已就绪，输入问题开始学习（输入「结束」归档退出）。\n")
     out.flush()
@@ -132,8 +151,7 @@ def run_repl(
             continue
         with Spinner("思考中", stream=out, enabled=spinner_enabled):
             response = agent.handle_turn(state, user_input)
-        out.write(_format(response) + "\n\n")
-        out.flush()
+        _print_response(console, out, response)
         if response.session_state and response.session_state.value in (
             "ENDED",
             "ARCHIVE_FAILED",
@@ -158,7 +176,7 @@ def main() -> int:
     except Exception as exc:  # noqa: BLE001
         sys.stderr.write(f"启动失败：{exc}\n")
         return 1
-    run_repl(agent, args.user, spinner_enabled=not args.no_spinner)
+    run_repl(agent, args.user, spinner_enabled=False if args.no_spinner else None)
     return 0
 
 
