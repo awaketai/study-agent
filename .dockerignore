@@ -1,0 +1,86 @@
+# ===== Version control =====
+.git/
+.gitignore
+.gitattributes
+
+# ===== Docker meta =====
+Dockerfile
+.dockerignore
+docker-compose*.yml
+
+# ===== Python build artifacts & caches =====
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+*.egg
+*.egg-info/
+.eggs/
+build/
+dist/
+wheels/
+sdist/
+
+# ===== Virtual environments (built inside the image) =====
+.venv/
+venv/
+env/
+ENV/
+
+# ===== Tool / lint / test caches (not needed at runtime) =====
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.pyre/
+.pytype/
+.cache/
+.tox/
+.nox/
+.hypothesis/
+
+# ===== Coverage =====
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+*.cover
+
+# ===== Tests, docs, design artifacts (kept out of the runtime image) =====
+tests/
+specs/
+checklists/
+# Exclude top-level markdown docs, but KEEP prompts/*.md (runtime artifacts).
+/*.md
+!README.md
+!prompts/**
+
+# ===== Runtime data (mounted as a volume in production) =====
+data/
+
+# ===== Secrets — NEVER bake into an image =====
+.env
+.env.*
+!.env.example
+
+# ===== Logs =====
+*.log
+logs/
+
+# ===== Editor / IDE / OS =====
+.vscode/
+.idea/
+.zed
+.fleet/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# ===== Spec Kit / agent tooling (build-time only) =====
+.specify/
+.claude/
+
+# ===== Misc =====
+.python-version
+pip-log.txt

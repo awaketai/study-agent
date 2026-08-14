@@ -1,0 +1,75 @@
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+.eggs/
+sdist/
+wheels/
+develop-eggs/
+*.manifest
+*.spec
+pip-wheel-metadata/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Build / packaging
+build/
+dist/
+
+# ===== Testing & coverage =====
+.pytest_cache/
+.cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
+
+# ===== Type / lint caches =====
+.mypy_cache/
+.ruff_cache/
+.pyre/
+.pytype/
+
+# ===== Runtime data (per-user FAISS indexes + metadata) =====
+data/
+
+# ===== Env / secrets =====
+.env
+.env.*
+!.env.example
+
+# ===== Logs =====
+*.log
+logs/
+
+# ===== Tooling / version managers =====
+.python-version
+pip-log.txt
+pip-delete-this-directory.txt
+
+# ===== Editor / IDE =====
+.vscode/
+.idea/
+.zed
+.fleet/
+*.swp
+*.swo
+*~
+*.orig
+
+# ===== OS =====
+.DS_Store
+Thumbs.db
+desktop.ini

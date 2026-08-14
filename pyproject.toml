@@ -1,0 +1,74 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "study-agent"
+version = "0.1.0"
+description = "编程学习伴读 Agent — 资深编程语言专家 + 用户专属私人学习伴读"
+requires-python = ">=3.11"
+dependencies = [
+    "openai>=1.0",
+    "faiss-cpu>=1.7",
+    "pydantic>=2.0",
+    "pydantic-settings>=2.0",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-mock>=3.0",
+    "pytest-cov>=5.0",
+    "mypy>=1.10",
+    "ruff>=0.5",
+]
+
+[project.scripts]
+study-agent = "study_agent.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+study_agent = ["py.typed"]
+
+# --- Constitution Art. I: PEP8 / mypy strict ---
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "ANN"]
+
+[tool.ruff.lint.per-file-ignores]
+# Test functions don't require full annotations (ANN); parametrized tests are clear enough.
+"tests/**" = ["ANN001", "ANN201", "ANN202", "ANN204"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+packages = ["src/study_agent"]
+exclude = ["tests/fixtures/"]
+
+[[tool.mypy.overrides]]
+module = ["faiss.*", "numpy.*"]
+ignore_missing_imports = true
+
+# --- Constitution Art. II: testing ---
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "integration: integration tests (mocked LLM, no live API)",
+    "contract: interface contract tests",
+]
+
+[tool.coverage.run]
+source = ["src/study_agent"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true
